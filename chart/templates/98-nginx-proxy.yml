@@ -36,6 +36,12 @@ spec:
     metadata:
       labels:
         name: nginx-proxy-deployment
+      {{- if or .Values.cont3xt.enabled .Values.parliament.enabled }}
+      annotations:
+        # nginx-proxy looks up the cont3xt and parliament hostnames once, at startup, to
+        #   decide which routes to expose. Restart it when either is enabled or disabled.
+        malcolm/arkime-apps: "cont3xt={{ .Values.cont3xt.enabled }},parliament={{ .Values.parliament.enabled }}"
+      {{- end }}
     spec:
       containers:
       - name: nginx-proxy-container

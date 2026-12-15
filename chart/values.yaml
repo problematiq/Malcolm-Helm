@@ -1360,22 +1360,18 @@ arkime_offline:
 # Arkime Parliament (https://arkime.com/parliament): monitors the health and status of
 #   Arkime clusters. When enabled it's served at /parliament/.
 #
-# Both run from the Malcolm Arkime image (with ARKIME_CONT3XT / ARKIME_PARLIAMENT set),
-#   share Arkime's users database and are put behind Malcolm authentication by the
-#   nginx-proxy, which enables the routes from CONT3XT_DISABLED / PARLIAMENT_DISABLED in
-#   the arkime-env ConfigMap.
-# NOTE: this requires Malcolm Arkime and nginx-proxy images that include Cont3xt and
-#   Parliament support (added after Malcolm v26.10.0). With older images, set `image`
-#   below and image.nginx_container_override to builds that include it.
-#   The `cont3xt` and `parliament` Services are always created, even when disabled,
-#   because nginx-proxy images with this support declare both upstreams unconditionally
-#   and won't start if those names don't resolve.
+# Both run from the Malcolm Arkime image (started with the argument `cont3xt` or
+#   `parliament`), share Arkime's users database and are put behind Malcolm
+#   authentication by nginx-proxy, which exposes each route while its Service exists.
+# NOTE: the official ghcr.io/idaholab/malcolm v26.12.0 images do NOT include Cont3xt and
+#   Parliament support. Until a release does, set `image` below and
+#   image.nginx_container_override to images built from a Malcolm source tree with it.
 cont3xt:
   enabled: false
   # Image override; defaults to the Arkime image (image.arkime_container_override, or
   #   <image.repository>/arkime:<appVersion>).
   image: ""
-  # Upstream Malcolm suggests requests of cpu: "0.5", memory: "512Mi".
+  # Suggested starting point for requests: cpu: "0.5", memory: "512Mi".
   resources: {}
   nodeSelector: {}
   tolerations: []
@@ -1388,11 +1384,13 @@ parliament:
   enabled: false
   # Image override; defaults to the Arkime image (see cont3xt.image).
   image: ""
-  # Upstream Malcolm suggests requests of cpu: "0.25", memory: "256Mi".
+  # Suggested starting point for requests: cpu: "0.25", memory: "256Mi".
   resources: {}
   nodeSelector: {}
   tolerations: []
   # Extra Kubernetes EnvVar / Volume / VolumeMount entries for the Parliament container.
+  #   Clusters are stored in OpenSearch, but the issues file is in
+  #   /opt/arkime/parliamentdata, which is lost with the pod unless a volume is mounted there.
   extraEnv: []
   extraVolumes: []
   extraVolumeMounts: []
