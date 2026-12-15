@@ -106,7 +106,7 @@ These Secrets are persistent:
 * They are labeled `app.kubernetes.io/managed-by=malcolm-secret-init` and annotated with `helm.sh/resource-policy: keep` and `argocd.argoproj.io/sync-options: Prune=false,Delete=false`. Neither Helm nor Argo CD deletes them, and that includes `helm uninstall`. A reinstall into the same namespace reuses the same passwords, so it can reattach to existing persistent volumes.
 * If the Job can't read an existing Secret (for example, the API server is unreachable or RBAC denies the read), it fails and the hook is retried. It never treats a failed read as "missing" and generates a replacement value.
 
-To start over with freshly generated values (for example, after deleting the persistent volumes too), delete the Secrets explicitly:
+To start over with freshly generated values, delete the persistent volumes that were initialized with the old ones (Postgres in particular), delete the Secrets, and then run `helm install` or `helm upgrade` again so the Job recreates them:
 
 ```bash
 kubectl -n $MALCOLM_NAMESPACE delete secret -l app.kubernetes.io/managed-by=malcolm-secret-init
@@ -119,7 +119,7 @@ kubectl -n $MALCOLM_NAMESPACE delete secret -l app.kubernetes.io/managed-by=malc
 | `netbox-secret-env` | `SECRET_KEY` | NetBox Django secret key (at least 50 characters) | — |
 | `netbox-secret-env` | `SUPERUSER_PASSWORD` | NetBox `admin` user password | — |
 | `netbox-secret-env` | `SUPERUSER_API_TOKEN` | NetBox `admin` API token (v1 token, 40 characters) | — |
-| `postgres-env` | `POSTGRES_PASSWORD` | Postgres password (also used for the NetBox and Keycloak DB users) | `postgres.password` |
+| `postgres-env` | `POSTGRES_PASSWORD` | Postgres password (also used for the NetBox and Keycloak DB users, unless `postgres.netbox_password` or `postgres.keycloak_password` is set) | `postgres.password` |
 | `arkime-secret-env` | `ARKIME_PASSWORD_SECRET` | Arkime viewer [`passwordSecret`](https://arkime.com/settings#passwordSecret) | `auth.arkime_password` |
 | `arkime-secret-env` | `ARKIME_WISE_CONFIG_PIN_CODE` | Arkime WISE GUI configuration PIN | `auth.arkime_wise_pin` |
 | `arkime-secret-env` | `MAXMIND_GEOIP_DB_ACCOUNT_ID`, `MAXMIND_GEOIP_DB_LICENSE_KEY` | MaxMind credentials (user-supplied, never generated) | `maxmind.account_id`, `maxmind.license_key` |
@@ -138,7 +138,7 @@ Because the Job keeps any value already present, you can supply your own passwor
 
 * know the NetBox API token ahead of time and hand it to other systems
 * keep secrets out of `values.yaml` and Git
-* manage the Secrets with an external tool such as Sealed Secrets, External Secrets, or SOPS
+* create the Secrets from an external source, such as Sealed Secrets or External Secrets (see the notes below)
 * reuse the passwords of an existing deployment's databases
 
 You only need to provide the keys you care about. The Job generates any key you leave out and adds the remaining non-secret keys itself. A `values.yaml` override from the table above, if set, still takes precedence over a pre-created value, so leave those overrides empty when you pre-create the Secret.
@@ -185,8 +185,10 @@ kubectl -n $MALCOLM_NAMESPACE create secret generic nginx-session-env \
 Notes:
 
 * Pre-generated values are only picked up if the Secret exists **before** the hook Job first runs. After a value has been generated and used to initialize a database (Postgres, NetBox), changing it in the Secret won't change the password inside that database.
+* Separate passwords for the NetBox and Keycloak database users can only be set with `postgres.netbox_password` and `postgres.keycloak_password` (see [Using an external PostgreSQL server](#ExternalPostgres)). The Job overwrites `POSTGRES_NETBOX_PASSWORD` and `POSTGRES_KEYCLOAK_PASSWORD` in a pre-created `postgres-env` Secret.
 * `SUPERUSER_API_TOKEN` is created in NetBox as a v1 token and should be 40 characters long. Send it to the NetBox API as `Authorization: Token <token>`.
-* If you're using a GitOps tool, create these Secrets in a sync wave (or a separate Application) that runs before the Malcolm chart's PreSync hooks.
+* If you're using a GitOps tool, the Secrets must exist before the chart's first sync. The hook Job runs in Argo CD's PreSync phase, before any sync wave, so create the Secrets outside the chart's Application or in a separate Application that syncs first.
+* Whatever creates the Secrets should create them once and then leave them alone. The Job adds keys to the same Secrets, and the pods need those keys. A tool that keeps resetting a Secret to its own definition can remove them.
 * Tokens for **external** services, such as `netbox.netbox_remote_token` and `logstash.otkb.token`, aren't generated. They're always taken from `values.yaml`.
 
 ### <a name="MaxMind"></a>MaxMind GeoIP Databases
@@ -212,11 +214,21 @@ maxmind:
 
 `maxmind.enabled` requires a MaxMind account ID and license key, because `maxmind.alternate_url` only applies to Arkime's own per-pod download. When `enable_network_policies` is true, the chart also adds a NetworkPolicy that allows the updater egress on TCP 443.
 
+Arkime looks for the databases when a capture process starts, and afterward reloads them whenever they're updated. The first time you enable this, live capture may start before the first download finishes, in which case it runs without GeoIP data. Once the databases are there, restart it:
+
+```bash
+# Look for a successful download, then restart live capture
+kubectl -n $MALCOLM_NAMESPACE logs deployment/maxmind-deployment
+kubectl -n $MALCOLM_NAMESPACE rollout restart daemonset/arkime-live-daemonset
+```
+
+Uploaded PCAP files don't need this, because a new capture process handles each one.
+
 ### <a name="ArkimeExtras"></a>Arkime Extra Environment Variables and Volumes
 
 You can add standard Kubernetes `EnvVar`, `Volume` and `VolumeMount` entries to the Arkime containers:
 
-* `arkime_env.extraEnv` / `extraVolumes` / `extraVolumeMounts` apply to every Arkime container, both offline and live.
+* `arkime_env.extraEnv` / `extraVolumes` / `extraVolumeMounts` apply to every Arkime capture and viewer container, both offline and live. They don't apply to [Cont3xt and Parliament](#ArkimeApps), which have their own.
 * `arkime_offline.*` applies only to the offline/upload `arkime-deployment`.
 * `arkime_live.*` applies only to the live-capture `arkime-live-daemonset`.
 
@@ -251,19 +263,26 @@ parliament:
   enabled: true
 ```
 
-Each runs as its own Deployment from the Malcolm Arkime image, which starts `cont3xt.js` or `parliament.js` instead of capture, viewer and WISE. At startup they generate their configuration so that they:
+Each runs as its own Deployment from the Malcolm Arkime image, started with the argument `cont3xt` or `parliament` instead of running capture, viewer and WISE. At startup they generate their configuration so that they:
 
 * share Arkime's users database in OpenSearch, and its `passwordSecret` from `arkime-secret-env`
 * sit behind Malcolm authentication through nginx-proxy, using header auth
 * give their admin functions to users with `auth.role_admin` or `auth.role_arkime_admin`
 
-Each one waits until the main Arkime container has initialized the users index. Turning an app on sets `CONT3XT_DISABLED` or `PARLIAMENT_DISABLED` to `false` in the `arkime-env` ConfigMap. That's what makes nginx-proxy expose the route, and for Cont3xt it also adds a card to the landing page.
+Each one waits until the main Arkime container has initialized the users index. nginx-proxy exposes `/cont3xt/` and `/parliament/` only if the matching Service exists when it starts. The chart therefore creates each Service only while its app is enabled, and restarts nginx-proxy when you turn either app on or off. If a disabled app's route is still there afterward (it returns a 502 error), restart nginx-proxy again: `kubectl -n $MALCOLM_NAMESPACE rollout restart deployment/nginx-proxy-deployment`.
 
 Each section also accepts `image`, `resources`, `nodeSelector`, `tolerations`, `extraEnv`, `extraVolumes` and `extraVolumeMounts`. `image` defaults to the Arkime image.
 
-> **Image requirement:** Cont3xt and Parliament support was added to the Malcolm Arkime and nginx-proxy images after Malcolm v26.10.0. If you're on an older chart `appVersion`, point `cont3xt.image`, `parliament.image` (or `image.arkime_container_override`) and `image.nginx_container_override` at images built with that support.
+Cont3xt integrations send the indicators you look up to third-party services, so consider that before using them on sensitive or isolated networks. When `enable_network_policies` is true, the chart adds a NetworkPolicy that allows Cont3xt egress on TCP 443 (HTTPS) and TCP 43 (Whois), which covers the public integrations. For integrations that query your own servers on other ports (such as Elasticsearch, Redis or ClickHouse), add a NetworkPolicy that allows egress from pods labeled `name: cont3xt-deployment`.
 
-The `cont3xt` and `parliament` Services are always created, even when the apps are disabled. nginx-proxy images with this support always declare both upstreams, and nginx won't start if their hostnames don't resolve.
+Parliament starts with no clusters. To monitor this Malcolm instance, turn on edit mode, create a group, and add a cluster to it with these settings:
+
+* **URL:** the address people use to reach Arkime, such as `https://<malcolm>/arkime`
+* **Local URL:** `http://arkime:8005/arkime`
+
+Clusters are stored in OpenSearch, but Parliament's issues file is in `/opt/arkime/parliamentdata`, which is lost with the pod unless you mount a volume there with `parliament.extraVolumes` and `parliament.extraVolumeMounts`.
+
+> **Image requirement:** The official `ghcr.io/idaholab/malcolm` v26.12.0 images, which this chart uses by default, do **not** include Cont3xt and Parliament. With those images the pods fail to start. Until a Malcolm release includes them, set `cont3xt.image` and `parliament.image` (or `image.arkime_container_override`) and `image.nginx_container_override` to images built from a Malcolm source tree that has this support.
 
 ## <a name="VagrantDemo"></a>Demonstration Using Vagrant
 
