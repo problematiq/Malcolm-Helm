@@ -63,7 +63,7 @@ storage_class_name: ""
 
 image:
   repository: ghcr.io/idaholab/malcolm
-  pullPolicy: IfNotPresent
+  pullPolicy: Always
 
   # Overrides for the container image tags (default is the chart `appVersion` from Chart.yaml).
   # Only set this if you need a different version than the one specified in Chart.yaml.
