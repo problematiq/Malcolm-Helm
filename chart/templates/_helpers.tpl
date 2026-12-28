@@ -114,6 +114,30 @@ Used for secret generation for the opensearch-curlrc Kubernetes secret
 
 
 {{/*
+Name of the Secret holding the CA (ca.crt, ca.key) that signs every OpenSearch node's
+transport certificate: opensearch.existingCASecretName if set, otherwise the
+"opensearch-ca" Secret that the secret-init Job generates for a multi-node cluster.
+Empty for a single node without an existing Secret, which needs no shared CA.
+*/}}
+{{- define "malcolm.opensearch.caSecretName" -}}
+{{- if .Values.opensearch.existingCASecretName -}}
+{{- .Values.opensearch.existingCASecretName -}}
+{{- else if and .Values.opensearch.enabled (not .Values.opensearch.singleNode) -}}
+opensearch-ca
+{{- end -}}
+{{- end }}
+
+{{/*
+Name of the OpenSearch CA Secret the secret-init Job should generate, or empty when
+the chart uses an existing one or doesn't need one.
+*/}}
+{{- define "malcolm.opensearch.generatedCASecretName" -}}
+{{- if not .Values.opensearch.existingCASecretName -}}
+{{- include "malcolm.opensearch.caSecretName" . -}}
+{{- end -}}
+{{- end }}
+
+{{/*
 Used to generate discovery seed hosts for opensearch
 */}}
 {{- define "malcolm.discoverySeeds" }}

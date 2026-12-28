@@ -249,29 +249,18 @@ opensearch:
   # When singleNode: false, number of replica shards per primary shard for new/default indices.
   # typically <= data nodes - 1, often 1 for multi-node.
   defaultReplicaCount: 1
-  # When running multiple OpenSearch instances ("singleNode: false" above)
-  # Specify a manually created Kubernetes secret 
-  # containing a ca.crt and ca.key
-  # for trusted TLS communications betwen OpenSearch nodes
-  # 
-  # Generate a ca.crt and ca.key
+  # When running multiple OpenSearch instances ("singleNode: false" above), every node's
+  #   transport certificate must be signed by the same CA, or the nodes reject each other
+  #   ("Path does not chain with any of the trust anchors"). By default the secret-init Job
+  #   generates that CA once and keeps it in the "opensearch-ca" Secret (see README.md,
+  #   "Generated Secrets").
+  # To use your own CA instead, create a Secret with ca.crt and ca.key and give its name
+  #   here (e.g. existingCASecretName: "opensearch-ca-secret"):
   #     openssl genrsa -out ca.key 2048
-  #
-  #     openssl req -x509 -new -nodes \
-  #       -key ca.key -sha256 -days 3650 \
-  #       -subj "/CN=opensearch/OU=ca/O=Malcolm/ST=ID/C=US" \
-  #       -out ca.crt
-  # 
-  # Then add the ca.crt and ca.key to a K8s secret
-  #     kubectl create ns <your namespace>
-  #
-  #     kubectl create secret generic opensearch-ca-secret \
-  #       --from-file=ca.crt=./ca.crt \
-  #       --from-file=ca.key=./ca.key \
-  #       -n <your namespace>
-  #
-  # Then place the secret name below 
-  #     (e.g. existingCASecretName: "opensearch-ca-secret") 
+  #     openssl req -x509 -new -nodes -key ca.key -sha256 -days 3650 \
+  #       -subj "/CN=opensearch/OU=ca/O=Malcolm/ST=ID/C=US" -out ca.crt
+  #     kubectl -n <your namespace> create secret generic opensearch-ca-secret \
+  #       --from-file=ca.crt=./ca.crt --from-file=ca.key=./ca.key
   existingCASecretName: ""
 
 external_elasticsearch:

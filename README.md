@@ -12,6 +12,7 @@ For more information on Malcolm and its features, see:
 
 * [Installation From Helm Repository](#HelmRepoQuickstart)
     - [Generated Secrets](#GeneratedSecrets)
+        - [OpenSearch node CA](#OpenSearchCA)
     - [Pre-generating Secrets](#PreGeneratingSecrets)
     - [MaxMind GeoIP Databases](#MaxMind)
     - [Arkime Extra Environment Variables and Volumes](#ArkimeExtras)
@@ -125,11 +126,24 @@ kubectl -n $MALCOLM_NAMESPACE delete secret -l app.kubernetes.io/managed-by=malc
 | `arkime-secret-env` | `MAXMIND_GEOIP_DB_ACCOUNT_ID`, `MAXMIND_GEOIP_DB_LICENSE_KEY` | MaxMind credentials (user-supplied, never generated) | `maxmind.account_id`, `maxmind.license_key` |
 | `filescan-secret-env` | `FILESCAN_HTTP_SERVER_KEY` | Extracted-file HTTP server encryption password | `filescan_env.extracted_file_http_server_encrypt_password` |
 | `nginx-session-env` | `NGINX_SESSION_SECRET` | nginx OIDC session signing secret (Keycloak auth modes only; 64 hex characters) | `keycloak.nginx_session_secret` |
+| `opensearch-ca` | `ca.crt`, `ca.key` | CA that signs every OpenSearch node's transport certificate (multi-node clusters only; see [OpenSearch node CA](#OpenSearchCA)) | `opensearch.existingCASecretName` (use that Secret instead) |
 
 Read back any generated value with, for example:
 
 ```bash
 kubectl -n $MALCOLM_NAMESPACE get secret netbox-secret-env -o jsonpath='{.data.SUPERUSER_API_TOKEN}' | base64 -d
+```
+
+#### <a name="OpenSearchCA"></a>OpenSearch node CA
+
+With `opensearch.singleNode: false`, each OpenSearch pod creates its transport certificate when it starts, and the nodes only trust each other if every certificate is signed by the same CA. Otherwise they fail with `Path does not chain with any of the trust anchors`. The Job therefore generates one CA, stores it in the `opensearch-ca` Secret, and the chart mounts it in every OpenSearch pod. To use your own CA, set `opensearch.existingCASecretName` to a Secret with `ca.crt` and `ca.key` keys, and the Job leaves it alone.
+
+The Job never changes the CA once it exists. If the Secret has only one of the two keys, the Job fails rather than replace it.
+
+Nodes keep the CA they started with, so after the CA first appears or changes (including when you delete it to start over), restart all OpenSearch pods together:
+
+```bash
+kubectl -n $MALCOLM_NAMESPACE delete pod -l name=opensearch
 ```
 
 ### <a name="PreGeneratingSecrets"></a>Pre-generating Secrets

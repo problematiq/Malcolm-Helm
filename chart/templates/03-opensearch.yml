@@ -1,5 +1,6 @@
 {{- $global_storage_class_name := .Values.storage_class_name -}}
 {{- $opensearch_image := .Values.image.opensearch_container_override | default (printf "%s/opensearch:%s" .Values.image.repository .Chart.AppVersion) }}
+{{- $ca_secret := include "malcolm.opensearch.caSecretName" . }}
 {{- if .Values.opensearch.enabled }}
 ---
 apiVersion: v1
@@ -169,7 +170,9 @@ spec:
           - name: opensearch-claim
             mountPath: /usr/share/opensearch/config/persist
             subPath: "opensearch"
-        {{- if .Values.opensearch.existingCASecretName }}
+        {{- if $ca_secret }}
+          # Copied into config/certs at startup, so every node signs its transport
+          #   certificate with the same CA and the nodes trust each other.
           - name: opensearch-ca-secret-volume
             mountPath: /usr/share/opensearch/config/certs/secretmap
             readOnly: true
@@ -196,9 +199,9 @@ spec:
         - name: opensearch-keystore-default-secret-volume
           secret:
             secretName: opensearch-keystore
-      {{- if .Values.opensearch.existingCASecretName }}
+      {{- if $ca_secret }}
         - name: opensearch-ca-secret-volume
           secret:
-            secretName: {{ .Values.opensearch.existingCASecretName }}
-		  {{- end }}
+            secretName: {{ $ca_secret }}
+      {{- end }}
 {{- end }}
