@@ -1,6 +1,14 @@
 # Deploying Multiple OpenSearch Replicas
 
-Malcom-Helm allows for [single OpenSearch node deployments](../chart/values.yaml#L151) or (with singleNode mode disabled) you can specify [Multiple OpenSearch replicas](../chart/values.yaml#L152). With the addition of the [OpenSearch Security Plugin](https://docs.opensearch.org/latest/security/) (as of [Malcolm v25.06.0](https://github.com/cisagov/Malcolm/releases/tag/v25.06.0)) all OpenSearch replica communications must now be encrypted with a common shared TLS certificate. For a multiple replica deployment this certificate must be externally created and provided to the Malcolm-Helm platform via a [Kubernetes Secret](https://kubernetes.io/docs/concepts/configuration/secret/) prior to install. The following steps explain how to generate a TLS certificate and a Secret to hold the certificate files.
+Malcom-Helm allows for [single OpenSearch node deployments](../chart/values.yaml#L245) or (with singleNode mode disabled) you can specify [Multiple OpenSearch replicas](../chart/values.yaml#L248). With the addition of the [OpenSearch Security Plugin](https://docs.opensearch.org/latest/security/) (as of [Malcolm v25.06.0](https://github.com/cisagov/Malcolm/releases/tag/v25.06.0)) all OpenSearch replica communications must now be encrypted with certificates signed by a common shared Certificate Authority (CA). Otherwise the nodes reject each other with `Path does not chain with any of the trust anchors`.
+
+**You no longer need to create the CA yourself.** When `opensearch.singleNode` is `false` and `opensearch.existingCASecretName` is empty, the chart's secret-init Job generates a CA once, stores it in the `opensearch-ca` Secret, and mounts it in every OpenSearch pod (see [OpenSearch node CA](../README.md#OpenSearchCA)). The steps below are only needed if you want to provide your own CA in a [Kubernetes Secret](https://kubernetes.io/docs/concepts/configuration/secret/) instead.
+
+Either way, nodes keep the CA they started with. After the CA is first created or changes, restart all OpenSearch pods together:
+
+```bash
+kubectl -n <your namespace> delete pod -l name=opensearch
+```
 
 ## Generating a Certificate Authority and related key ##
 
@@ -88,7 +96,7 @@ With the certificate information stored in the Kubernetes Secret for the appropr
 
 ## Provide the Secret object name to Malcolm-Helm ##    
 
-When installing Malcolm-Helm from source code you can edit the Helm Chart [values.yaml](../chart/values.yaml#L176) "existingCASecretName" value directly:    
+When installing Malcolm-Helm from source code you can edit the Helm Chart [values.yaml](../chart/values.yaml#L264) "existingCASecretName" value directly:
 
 
 > opensearch:    
@@ -98,7 +106,7 @@ When installing Malcolm-Helm from source code you can edit the Helm Chart [value
 > existingCASecretName: "opensearch-ca-secret"
     
 
-When [installing from the Malcolm-Helm repository](../README.md#installation-from-helm-repository) you can either provide the new Secret object name via helm install command line options. e.g.:    
+When [installing from the Malcolm-Helm repository](../README.md#HelmRepoQuickstart) you can either provide the new Secret object name via helm install command line options. e.g.:
 
 ```bash
 helm install malcolm \
@@ -172,4 +180,4 @@ Again the logs show the certificate files were found and Malcolm skipped generat
 ## How this works in Malcolm-Helm ##
 
 
-When the opensearch [existingCASecretName value](../chart/values.yaml#L176) is specified Malcolm-Helm [mounts the Secret's files](../chart/templates/03-opensearch.yml#L155) into every OpenSearch pod at: /usr/share/opensearch/config/certs/secretmap. Malcolm [has a mechanism](https://github.com/cisagov/Malcolm/blob/e60cbd07d8f150c6126df30ae4a90c9034dca643/shared/bin/docker-uid-gid-setup.sh#L24) that copies the Secret's contents up one directory to: /usr/share/opensearch/config/certs. With the custom Certificate Authority files in the proper place, each OpenSearch pod uses the provided certificate to [generate server and client certificates](https://github.com/cisagov/Malcolm/blob/e60cbd07d8f150c6126df30ae4a90c9034dca643/shared/bin/self_signed_key_gen.sh#L131) for that pod. Since all of the OpenSearch pods leveraged the same Certificate Authority files (provided by you) trusted encryption channels can be established between the Opensearch pods satisfying the encryption requirements of the [OpenSearch Security Plugin](https://docs.opensearch.org/latest/security/).
+When the opensearch [existingCASecretName value](../chart/values.yaml#L264) is specified (or, if it's empty, the generated `opensearch-ca` Secret) Malcolm-Helm [mounts the Secret's files](../chart/templates/03-opensearch.yml#L176) into every OpenSearch pod at: /usr/share/opensearch/config/certs/secretmap. Malcolm [has a mechanism](https://github.com/cisagov/Malcolm/blob/e60cbd07d8f150c6126df30ae4a90c9034dca643/shared/bin/docker-uid-gid-setup.sh#L24) that copies the Secret's contents up one directory to: /usr/share/opensearch/config/certs. With the custom Certificate Authority files in the proper place, each OpenSearch pod uses the provided certificate to [generate server and client certificates](https://github.com/cisagov/Malcolm/blob/e60cbd07d8f150c6126df30ae4a90c9034dca643/shared/bin/self_signed_key_gen.sh#L131) for that pod. Since all of the OpenSearch pods leveraged the same Certificate Authority files (yours or the generated one) trusted encryption channels can be established between the Opensearch pods satisfying the encryption requirements of the [OpenSearch Security Plugin](https://docs.opensearch.org/latest/security/).

@@ -11,6 +11,7 @@ For more information on Malcolm and its features, see:
 ### <a name="TableOfContents"></a>Table of Contents
 
 * [Installation From Helm Repository](#HelmRepoQuickstart)
+    - [Container Images (staging branch)](#StagingImages)
     - [Generated Secrets](#GeneratedSecrets)
         - [OpenSearch node CA](#OpenSearchCA)
     - [Pre-generating Secrets](#PreGeneratingSecrets)
@@ -18,6 +19,8 @@ For more information on Malcolm and its features, see:
     - [Arkime Extra Environment Variables and Volumes](#ArkimeExtras)
     - [Arkime config.ini Includes](#ArkimeIncludes)
     - [Arkime Cont3xt and Parliament](#ArkimeApps)
+    - [Live Capture PCAP File Size](#PcapRotation)
+    - [Zeek Extracted File Pruning](#ExtractedFilePruning)
 * [Demonstration Using Vagrant](#VagrantDemo)
     - [Vagrant Quickstart (without Istio)](#VagrantQuickstart)
     - [Vagrant Quickstart (with Istio)](#VagrantQuickstartIstio)
@@ -98,6 +101,14 @@ STATUS: deployed
 REVISION: 1
 TEST SUITE: None
 ```
+
+### <a name="StagingImages"></a>Container Images (staging branch)
+
+On the `staging` branch, every Malcolm image defaults to the problematiq staging builds, `ghcr.io/problematiq/malcolm/<name>:staging`, through the `image.*_container_override` settings in [`values.yaml`](chart/values.yaml). These builds include features the official `ghcr.io/idaholab/malcolm` 26.12.x images don't have yet, such as [Cont3xt and Parliament](#ArkimeApps) and [Arkime config.ini includes](#ArkimeIncludes).
+
+Because the `staging` tag is updated in place, `image.pullPolicy` is `Always`, so each pod pulls the current build when it starts. Two images that aren't Malcolm's keep their pinned versions: `secret_init.image` (`alpine/k8s`) and `maxmind.image` (`geoipupdate`). They also follow `image.pullPolicy` unless their own `pullPolicy` is set. The secret-init Job runs before every install and upgrade, so if Docker Hub may be unreachable, set `secret_init.pullPolicy: IfNotPresent`.
+
+To use the official images instead, clear the overrides you don't want (an empty override falls back to `<image.repository>/<name>:<appVersion>`) and set `image.pullPolicy: IfNotPresent`.
 
 ### <a name="GeneratedSecrets"></a>Generated Secrets
 
@@ -268,7 +279,7 @@ arkime_env:
 
 For more than a few settings, or for whole `config.ini` sections, you can give Arkime extra configuration files with `arkime_env.includes`. Arkime loads them on top of the `config.ini` Malcolm generates through its [`includes`](https://arkime.com/settings#includes) setting, and values in them take precedence. The chart mounts them in every Arkime capture and viewer container, offline and live. Cont3xt and Parliament don't use `config.ini`.
 
-This needs an Arkime image that supports the `ARKIME_INCLUDES` variable, such as the problematiq builds. The official `ghcr.io/idaholab/malcolm` 26.12.x images ignore it.
+This needs an Arkime image that supports the `ARKIME_INCLUDES` variable, such as the problematiq [staging builds](#StagingImages) this branch uses by default. The official `ghcr.io/idaholab/malcolm` 26.12.x images ignore it.
 
 To have the chart create the ConfigMap (named `arkime-includes`), put the files in `files`. Every file is included, in alphabetical order of file name, and the Arkime pods restart when their contents change:
 
@@ -345,7 +356,57 @@ Parliament starts with no clusters. To monitor this Malcolm instance, turn on ed
 
 Clusters are stored in OpenSearch, but Parliament's issues file is in `/opt/arkime/parliamentdata`, which is lost with the pod unless you mount a volume there with `parliament.extraVolumes` and `parliament.extraVolumeMounts`.
 
-> **Image requirement:** The official `ghcr.io/idaholab/malcolm` v26.12.0 images, which this chart uses by default, do **not** include Cont3xt and Parliament. With those images the pods fail to start. Until a Malcolm release includes them, set `cont3xt.image` and `parliament.image` (or `image.arkime_container_override`) and `image.nginx_container_override` to images built from a Malcolm source tree that has this support.
+> **Image requirement:** Cont3xt and Parliament need Arkime and nginx-proxy images that include them, such as the problematiq [staging builds](#StagingImages) this branch uses by default. The official `ghcr.io/idaholab/malcolm` 26.12.x images do **not** include them, and with those images the pods fail to start. If you switch to official images, keep `image.arkime_container_override` (or set `cont3xt.image` and `parliament.image`) and `image.nginx_container_override` pointed at images with this support.
+
+### <a name="PcapRotation"></a>Live Capture PCAP File Size
+
+Live capture writes PCAP files and closes each one for processing when it reaches a size limit or a time limit, whichever comes first. Both are set under `pcap_capture_env`, and both apply to live Arkime capture and to tcpdump/netsniff-ng in the `pcap-capture` pod:
+
+```yaml
+pcap_capture_env:
+  # Size limit, in gigabytes (decimals allowed, minimum 1)
+  pcap_rotate_gigabytes: 20
+  # Time limit, in minutes
+  pcap_rotate_minutes: 10
+```
+
+Values below 1 GB stop the install with an error, because very small files fill the capture nodes. The older `pcap_rotate_megabytes` setting, in megabytes, still works and takes precedence if set, with the same 1 GB (1024) minimum. A leftover small value such as `4` (4 MB, not 4 GB) now fails rather than producing tiny files. Replace it with `pcap_rotate_gigabytes`.
+
+The setting reaches the capture containers through a ConfigMap, so restart them after changing it. Restart whichever of these you run:
+
+```bash
+kubectl -n $MALCOLM_NAMESPACE rollout restart daemonset/arkime-live-daemonset
+```
+
+```bash
+kubectl -n $MALCOLM_NAMESPACE rollout restart daemonset/pcap-capture-deployment
+```
+
+### <a name="ExtractedFilePruning"></a>Zeek Extracted File Pruning
+
+Zeek writes the files it extracts from traffic to the `zeek-claim` PVC. Every `extracted_file_prune_interval_seconds` (300 by default), the `filescan` pod deletes the oldest of them once either trigger is reached, until usage is back under it. It skips anything under a `spool` directory, which is where live Zeek writes files it's still working on. The settings are under `filescan_env.development` and `filescan_env.production`:
+
+```yaml
+filescan_env:
+  production:
+    # Total size of the extracted files. "auto" is half of storage.production.zeek_claim.size.
+    extracted_file_prune_threshold_max_size: auto
+    # Usage of the whole volume, in percent, as reported by df (0 = off)
+    extracted_file_prune_threshold_total_disk_usage_percent: 0
+    extracted_file_prune_interval_seconds: 300
+```
+
+* **`auto`** (the default) prunes at half of the `zeek-claim` size, leaving the rest for Zeek logs and uploads: 13 GB of the 25 Gi development claim, and 26 GB of the 50 Gi production claim.
+* Otherwise, give a whole number of gigabytes (such as `20`) or a size such as `20G`, `500M`, `1T` or `50Gi`. The chart rounds it down to whole gigabytes, with a minimum of 1, and a value it can't read stops the install. `0` turns the size trigger off.
+* The percent trigger is off by default. Some ReadWriteMany storage, such as NFS, reports the whole server's disk to `df` rather than the PVC, so check what `df` shows in the `filescan` pod before relying on it.
+
+Pruning only removes extracted files. Zeek logs and uploads on the same PVC are not affected.
+
+After changing these settings, restart `filescan` to apply them:
+
+```bash
+kubectl -n $MALCOLM_NAMESPACE rollout restart deployment/filescan-deployment
+```
 
 ## <a name="VagrantDemo"></a>Demonstration Using Vagrant
 
@@ -760,7 +821,7 @@ storage_class_name: nfs-client
 
 If further customization were needed -- for example, using different storage classes for different claims -- it could be accomplished by overriding the individual claims with `classNameOverride` in the `storage:` section of `values.yaml`.
 
-Now, follow the [Installation procedures](#installation-procedures) section above to deploy the Malcolm-Helm chart into your cluser.
+Now, follow the [Installation procedures](#HelmRepoQuickstart) section above to deploy the Malcolm-Helm chart into your cluser.
 
 ```bash
 $ cd /path/to/Malcolm-Helm
@@ -888,4 +949,4 @@ Please see the documentation pages for each cloud service provider below:
 
 ## <a name="MultiOpenSeachNodes"></a>Using Multiple OpenSearch Nodes
 
-Malcom-Helm allows for [single OpenSearch node deployments](chart/values.yaml#L151) or (with singleNode mode disabled) you can specify [Multiple OpenSearch replicas](chart/values.yaml#L152). Please see the [Deploying Multiple OpenSearch Replicas](docs/MultipleOpenSeachReplicas.md) documentation page for special considerations with multi-node deployments.
+Malcom-Helm allows for [single OpenSearch node deployments](chart/values.yaml#L245) or (with singleNode mode disabled) you can specify [Multiple OpenSearch replicas](chart/values.yaml#L248). The nodes need a shared CA for their TLS certificates, which the chart now generates automatically (see [OpenSearch node CA](#OpenSearchCA)). Please see the [Deploying Multiple OpenSearch Replicas](docs/MultipleOpenSeachReplicas.md) documentation page for using your own CA and other special considerations with multi-node deployments.
