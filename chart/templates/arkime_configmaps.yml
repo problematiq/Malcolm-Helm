@@ -110,6 +110,18 @@ data:
     {{- end }}
   {{- end }}
 {{- end }}
+{{- with .Values.arkime_env.includes }}
+{{- if and .enabled (not .existingConfigMap) }}
+---
+# Extra config.ini files loaded through Arkime's `includes` (arkime_env.includes)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: arkime-includes
+data:
+  {{- toYaml .files | nindent 2 }}
+{{- end }}
+{{- end }}
 ---
 apiVersion: v1
 kind: ConfigMap

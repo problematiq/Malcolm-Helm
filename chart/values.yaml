@@ -1226,6 +1226,32 @@ arkime_env:
   extraVolumes: []
   extraVolumeMounts: []
 
+  # Extra config.ini files that Arkime loads on top of the config.ini Malcolm generates,
+  #   for settings that have no value or env var of their own. Values in these files take
+  #   precedence (https://arkime.com/settings#includes). They're mounted from a ConfigMap
+  #   into every Arkime capture and viewer container, offline and live (not Cont3xt or
+  #   Parliament, which don't use config.ini).
+  # NOTE: needs an Arkime image with ARKIME_INCLUDES support (problematiq builds; not the
+  #   official ghcr.io/idaholab/malcolm 26.12.x images, which ignore it).
+  includes:
+    enabled: false
+    # Name of a ConfigMap you create yourself. Leave empty to have the chart create
+    #   "arkime-includes" from `files` below.
+    existingConfigMap: ""
+    # With existingConfigMap: the keys (file names) of that ConfigMap to include, in
+    #   order; later files take precedence. Arkime won't start if one is missing.
+    keys:
+      - custom.ini
+    # Without existingConfigMap: the files of the generated ConfigMap (file name ->
+    #   contents). Every file is included, in alphabetical order of file name. Arkime
+    #   pods restart automatically when these change.
+    files:
+      custom.ini: |
+        # Settings here override Malcolm's generated config.ini (https://arkime.com/settings).
+        [default]
+    # Directory the ConfigMap is mounted at in the Arkime containers.
+    mountPath: /opt/arkime/etc/includes
+
   development:
     free_space_g: "10%"
     # How often to create a new index in OpenSearch/Elasticsearch

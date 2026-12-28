@@ -13,6 +13,9 @@ spec:
     metadata:
       labels:
         name: arkime-live-daemonset
+      {{- with include "malcolm.arkime.podAnnotations" . }}
+      {{- . | nindent 6 }}
+      {{- end }}
     spec:
       # Required for coredns to work with hostnetwork set to true.
       dnsPolicy: ClusterFirstWithHostNet

@@ -29,6 +29,9 @@ spec:
     metadata:
       labels:
         name: arkime-deployment
+      {{- with include "malcolm.arkime.podAnnotations" . }}
+      {{- . | nindent 6 }}
+      {{- end }}
     spec:
       containers:
       {{ include "malcolm.arkime.container" (dict

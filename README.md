@@ -16,6 +16,7 @@ For more information on Malcolm and its features, see:
     - [Pre-generating Secrets](#PreGeneratingSecrets)
     - [MaxMind GeoIP Databases](#MaxMind)
     - [Arkime Extra Environment Variables and Volumes](#ArkimeExtras)
+    - [Arkime config.ini Includes](#ArkimeIncludes)
     - [Arkime Cont3xt and Parliament](#ArkimeApps)
 * [Demonstration Using Vagrant](#VagrantDemo)
     - [Vagrant Quickstart (without Istio)](#VagrantQuickstart)
@@ -262,6 +263,54 @@ arkime_env:
       mountPath: /opt/arkime/etc/my-wise-data
       readOnly: true
 ```
+
+### <a name="ArkimeIncludes"></a>Arkime config.ini Includes
+
+For more than a few settings, or for whole `config.ini` sections, you can give Arkime extra configuration files with `arkime_env.includes`. Arkime loads them on top of the `config.ini` Malcolm generates through its [`includes`](https://arkime.com/settings#includes) setting, and values in them take precedence. The chart mounts them in every Arkime capture and viewer container, offline and live. Cont3xt and Parliament don't use `config.ini`.
+
+This needs an Arkime image that supports the `ARKIME_INCLUDES` variable, such as the problematiq builds. The official `ghcr.io/idaholab/malcolm` 26.12.x images ignore it.
+
+To have the chart create the ConfigMap (named `arkime-includes`), put the files in `files`. Every file is included, in alphabetical order of file name, and the Arkime pods restart when their contents change:
+
+```yaml
+arkime_env:
+  includes:
+    enabled: true
+    files:
+      custom.ini: |
+        [default]
+        maxFileSizeG=8
+        parseSMTPHeaderAll=true
+```
+
+Left as is, `files` holds one placeholder `custom.ini` with an empty `[default]` section.
+
+To use a ConfigMap you create yourself, give its name and list the keys (file names) to include, in order. Later files take precedence:
+
+```bash
+kubectl -n $MALCOLM_NAMESPACE create configmap my-arkime-includes --from-file=custom.ini
+```
+
+```yaml
+arkime_env:
+  includes:
+    enabled: true
+    existingConfigMap: my-arkime-includes
+    keys:
+      - custom.ini
+```
+
+Arkime won't start if a listed file is missing from the ConfigMap. The chart can't see changes to a ConfigMap you manage, so restart Arkime after editing it:
+
+```bash
+kubectl -n $MALCOLM_NAMESPACE rollout restart deployment/arkime-deployment
+```
+
+```bash
+kubectl -n $MALCOLM_NAMESPACE rollout restart daemonset/arkime-live-daemonset
+```
+
+The files are mounted at `/opt/arkime/etc/includes`, which you can change with `arkime_env.includes.mountPath`. Settings passed as `ARKIME__<setting>` environment variables still apply as well.
 
 ### <a name="ArkimeApps"></a>Arkime Cont3xt and Parliament
 
