@@ -4,7 +4,7 @@ data:
   {{- if .Values.is_production }}
     {{- with .Values.filescan_env.production }}
   # Prune ./zeek-logs/extract_files/ when it exceeds this size...
-  FILESCAN_PRUNE_THRESHOLD_MAX_SIZE: "{{ .extracted_file_prune_threshold_max_size }}"
+  FILESCAN_PRUNE_THRESHOLD_MAX_SIZE: "{{ include "malcolm.filescan.pruneMaxSize" $ }}"
   # ... or when the *total* disk usage exceeds this percentage
   FILESCAN_PRUNE_THRESHOLD_TOTAL_DISK_USAGE_PERCENT: "{{ .extracted_file_prune_threshold_total_disk_usage_percent }}"
   # Interval in seconds for checking whether to prune ./zeek-logs/extract_files/
@@ -13,7 +13,7 @@ data:
   {{- else }}
     {{- with .Values.filescan_env.development }}
   # Prune ./zeek-logs/extract_files/ when it exceeds this size...
-  FILESCAN_PRUNE_THRESHOLD_MAX_SIZE: "{{ .extracted_file_prune_threshold_max_size }}"
+  FILESCAN_PRUNE_THRESHOLD_MAX_SIZE: "{{ include "malcolm.filescan.pruneMaxSize" $ }}"
   # ... or when the *total* disk usage exceeds this percentage
   FILESCAN_PRUNE_THRESHOLD_TOTAL_DISK_USAGE_PERCENT: "{{ .extracted_file_prune_threshold_total_disk_usage_percent }}"
   # Interval in seconds for checking whether to prune ./zeek-logs/extract_files/

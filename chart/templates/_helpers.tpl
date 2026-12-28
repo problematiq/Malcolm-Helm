@@ -138,6 +138,42 @@ the chart uses an existing one or doesn't need one.
 {{- end }}
 
 {{/*
+Size limit for Zeek-extracted files (FILESCAN_PRUNE_THRESHOLD_MAX_SIZE), as a whole number
+of decimal gigabytes, which the image's prune_files.sh reads without needing to parse a
+size. "auto" is half of the zeek-claim PVC size, where the files are written. A plain
+number is taken as gigabytes, and sizes such as 20G, 500M, 1T, 50Gi or 50GiB are converted.
+Results round down to whole gigabytes, with a minimum of 1. 0 disables the size trigger. Fails if the value can't be read as a size.
+*/}}
+{{- define "malcolm.filescan.pruneMaxSize" -}}
+{{- $env := ternary .Values.filescan_env.production .Values.filescan_env.development .Values.is_production -}}
+{{- $storage := ternary .Values.storage.production .Values.storage.development .Values.is_production -}}
+{{- $raw := toString $env.extracted_file_prune_threshold_max_size | trim -}}
+{{- $what := "filescan_env.<env>.extracted_file_prune_threshold_max_size" -}}
+{{- $fraction := 1.0 -}}
+{{- if or (eq (lower $raw) "auto") (eq $raw "") -}}
+{{- $raw = toString $storage.zeek_claim.size | trim -}}
+{{- $what = "storage.<env>.zeek_claim.size (used by extracted_file_prune_threshold_max_size: auto)" -}}
+{{- $fraction = 0.5 -}}
+{{- else if regexMatch `^[0-9]+(\.[0-9]+)?$` $raw -}}
+{{- $raw = printf "%sG" $raw -}}
+{{- end -}}
+{{- $m := regexFindAll `^([0-9]+(?:\.[0-9]+)?)\s*([kKMGTPE]i?B?|B)?$` $raw 1 -}}
+{{- if not $m -}}
+{{- fail (printf "%s is %q; use a whole number of gigabytes or a size such as 20G, 500M or 1T" $what $raw) -}}
+{{- end -}}
+{{- $num := float64 (regexReplaceAll "[^0-9.].*$" $raw "") -}}
+{{- $unit := regexReplaceAll `^[0-9.]+\s*` $raw "" | trimSuffix "B" | upper -}}
+{{- $pow := dict "" 0 "K" 1 "M" 2 "G" 3 "T" 4 "P" 5 "E" 6 -}}
+{{- $base := 1000.0 -}}
+{{- if hasSuffix "I" $unit }}{{ $base = 1024.0 }}{{ $unit = trimSuffix "I" $unit }}{{ end -}}
+{{- $bytes := $num -}}
+{{- range until (int (get $pow $unit)) }}{{ $bytes = mulf $bytes $base }}{{ end -}}
+{{- $gb := floor (divf (mulf $bytes $fraction) 1000000000.0) | int -}}
+{{- if and (eq $gb 0) (gt $bytes 0.0) }}{{ $gb = 1 }}{{ end -}}
+{{- $gb -}}
+{{- end }}
+
+{{/*
 PCAP rotation size in megabytes (PCAP_ROTATE_MEGABYTES, read by live Arkime as
 maxFileSizeG = MB / 1024 and by tcpdump/netsniff-ng). Taken from
 pcap_capture_env.pcap_rotate_gigabytes, or from the older pcap_rotate_megabytes if set.

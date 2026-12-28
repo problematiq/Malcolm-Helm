@@ -947,10 +947,18 @@ filescan_env:
   # Scan within archives and compressed files. With Strelka's archive scanners enabled,
   #   this should be "false" to avoid duplicate processing.
   clamd_scan_archive: "false"
+  # Zeek-extracted files are written to the zeek-claim PVC, and the filescan container
+  #   deletes the oldest of them every extracted_file_prune_interval_seconds once either
+  #   threshold below is reached, until usage is back under it.
+  #   extracted_file_prune_threshold_max_size: total size of the extracted files.
+  #     "auto" (the default) is half of the zeek-claim size (storage.<env>.zeek_claim.size),
+  #     leaving the rest for Zeek logs and uploads. Otherwise a whole number of gigabytes
+  #     (e.g. 20) or a size such as 20G, 500M or 1T (decimal units). 0 disables it.
+  #   extracted_file_prune_threshold_total_disk_usage_percent: usage of the whole volume,
+  #     as reported by df. 0 disables it. Some ReadWriteMany storage (e.g. NFS) reports
+  #     the whole server's disk rather than the PVC, so check `df` before relying on it.
   development:
-    # Prune ./zeek-logs/extract_files/ when it exceeds this size
-    extracted_file_prune_threshold_max_size: 1TB
-    # ... or when the total disk usage exceeds this percentage
+    extracted_file_prune_threshold_max_size: auto
     extracted_file_prune_threshold_total_disk_usage_percent: 0
     # Interval (seconds) to check whether to prune ./zeek-logs/extract_files/
     extracted_file_prune_interval_seconds: 300
@@ -964,7 +972,7 @@ filescan_env:
     # Maximum length the queue of pending connections may grow to for clamd (MaxConnectionQueueLength)
     clamd_max_conn_queue: "400"
   production:
-    extracted_file_prune_threshold_max_size: 1TB
+    extracted_file_prune_threshold_max_size: auto
     extracted_file_prune_threshold_total_disk_usage_percent: 0
     extracted_file_prune_interval_seconds: 300
     backend_procs: 4
