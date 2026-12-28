@@ -138,6 +138,34 @@ the chart uses an existing one or doesn't need one.
 {{- end }}
 
 {{/*
+PCAP rotation size in megabytes (PCAP_ROTATE_MEGABYTES, read by live Arkime as
+maxFileSizeG = MB / 1024 and by tcpdump/netsniff-ng). Taken from
+pcap_capture_env.pcap_rotate_gigabytes, or from the older pcap_rotate_megabytes if set.
+Fails below 1 GB: the megabytes unit made values like "4" (4 MB, not 4 GB) easy to set
+by mistake, and the nodes then fill with tiny PCAP files.
+*/}}
+{{- define "malcolm.pcapRotateMegabytes" -}}
+{{- $pc := .Values.pcap_capture_env -}}
+{{- $minMB := 1024 -}}
+{{- $legacy := $pc.pcap_rotate_megabytes -}}
+{{- if and (not (kindIs "invalid" $legacy)) (ne (toString $legacy) "") -}}
+{{- $mb := int $legacy -}}
+{{- if lt $mb $minMB -}}
+{{- fail (printf "pcap_capture_env.pcap_rotate_megabytes is %v, which is in MEGABYTES (%v MB). The minimum is %d (1 GB). Set pcap_capture_env.pcap_rotate_gigabytes instead (e.g. 20 for 20 GB) and remove pcap_rotate_megabytes." $legacy $legacy $minMB) -}}
+{{- end -}}
+{{- $mb -}}
+{{- else -}}
+{{- $gb := $pc.pcap_rotate_gigabytes -}}
+{{- if kindIs "invalid" $gb }}{{ $gb = 20 }}{{ end -}}
+{{- $gbf := float64 $gb -}}
+{{- if lt $gbf 1.0 -}}
+{{- fail (printf "pcap_capture_env.pcap_rotate_gigabytes is %v; it must be a number of gigabytes, at least 1." $gb) -}}
+{{- end -}}
+{{- int (mulf $gbf 1024) -}}
+{{- end -}}
+{{- end }}
+
+{{/*
 Used to generate discovery seed hosts for opensearch
 */}}
 {{- define "malcolm.discoverySeeds" }}

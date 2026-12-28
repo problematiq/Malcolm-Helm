@@ -1435,9 +1435,14 @@ pcap_capture_env:
   # NOTE: netsniff and tcpdump cannot both be true. Only one can run at a time.
   netsniff: false
   tcpdump: true
-  # Specifies how large a locally-captured PCAP file can become (in megabytes) before
-  #   it is closed for processing and a new PCAP file created
-  pcap_rotate_megabytes: 4
+  # How large a locally-captured PCAP file can become, in GIGABYTES, before it is closed
+  #   for processing and a new one is started (files are also closed after
+  #   pcap_rotate_minutes, whichever comes first). Used by live Arkime capture (its
+  #   maxFileSizeG) and by tcpdump/netsniff-ng. Decimals are allowed (e.g. 1.5). The
+  #   minimum is 1; smaller values fail the install, since tiny files clutter the nodes.
+  # The older `pcap_rotate_megabytes` setting, in megabytes, is still accepted and takes
+  #   precedence if set, with the same minimum (1024).
+  pcap_rotate_gigabytes: 20
   # Specifies a time interval (in minutes) after which a locally-captured PCAP file
   #   will be closed for processing and a new PCAP file created
   pcap_rotate_minutes: 10
