@@ -166,7 +166,8 @@ auth:
   # ROLE_READ_WRITE_ACCESS - Read/write access across all components, excluding some admin functions
   role_read_write_access: "read_write_access"  
   # Specific access roles
-  # ROLE_ARKIME_ADMIN - Maps to the built-in arkimeAdmin and dbAdmin roles
+  # ROLE_ARKIME_ADMIN - Maps to the built-in arkimeAdmin, dbAdmin, cont3xtAdmin and parliamentAdmin
+  #   roles, and opens Cont3xt and Parliament
   role_arkime_admin: "arkime_admin"
   # ROLE_ARKIME_READ_ACCESS - Maps to a user-defined role with read-only Viewer access
   role_arkime_read_access: "arkime_read_access"
@@ -180,6 +181,19 @@ auth:
   role_arkime_wise_read_access: "arkime_wise_read_access"
   # ROLE_ARKIME_WISE_READ_WRITE_ACCESS - Maps to the built-in wiseAdmin role
   role_arkime_wise_read_write_access: "arkime_wise_read_write_access"  
+  # With role_based_access, Cont3xt and Parliament each need one of their own roles below, or
+  #   ROLE_ADMIN or ROLE_ARKIME_ADMIN. ROLE_READ_ACCESS, ROLE_READ_WRITE_ACCESS and the other
+  #   Arkime roles don't open them. Needs nginx-proxy and Arkime images built with these
+  #   roles; older images ignore them and let any Arkime role in.
+  # ROLE_CONT3XT_ACCESS - Access to Cont3xt (maps to the built-in cont3xtUser role)
+  role_cont3xt_access: "cont3xt_access"
+  # ROLE_CONT3XT_ADMIN - Access to Cont3xt with the built-in cont3xtAdmin role
+  role_cont3xt_admin: "cont3xt_admin"
+  # ROLE_PARLIAMENT_ACCESS - Access to Parliament (maps to the built-in parliamentUser role)
+  role_parliament_access: "parliament_access"
+  # ROLE_PARLIAMENT_ADMIN - Access to Parliament with the built-in parliamentAdmin role
+  #   (create and change groups and clusters)
+  role_parliament_admin: "parliament_admin"
   # ROLE_DASHBOARDS_READ_ACCESS - Read-only access to OpenSearch Dashboards visualizations, but not all Dashboards apps
   role_dashboards_read_access: "dashboards_read_access"  
   # ROLE_DASHBOARDS_READ_ALL_APPS_ACCESS - Read-only access to all OpenSearch Dashboards visualizations and apps

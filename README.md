@@ -349,7 +349,22 @@ Each runs as its own Deployment from the Malcolm Arkime image, started with the 
 
 * share Arkime's users database in OpenSearch, and its `passwordSecret` from `arkime-secret-env`
 * sit behind Malcolm authentication through nginx-proxy, using header auth
-* give their admin functions to users with `auth.role_admin` or `auth.role_arkime_admin`
+* give their admin functions to users with `auth.role_admin` or `auth.role_arkime_admin`, or with the app's own admin role (see below)
+
+#### Cont3xt and Parliament Keycloak roles
+
+With `auth.mode` set to `keycloak` or `keycloak_remote` and `auth.role_based_access: "true"`, each app has its own realm roles:
+
+| Value | Default realm role | Grants |
+| --- | --- | --- |
+| `auth.role_cont3xt_access` | `cont3xt_access` | Cont3xt, as Arkime's `cont3xtUser` |
+| `auth.role_cont3xt_admin` | `cont3xt_admin` | Cont3xt, as `cont3xtAdmin` |
+| `auth.role_parliament_access` | `parliament_access` | Parliament, as `parliamentUser` |
+| `auth.role_parliament_admin` | `parliament_admin` | Parliament, as `parliamentAdmin`, which can create and change groups and clusters |
+
+`auth.role_admin` and `auth.role_arkime_admin` open both apps as admin. No other role opens them: users with only `read_access`, `read_write_access` or an `arkime_…` role can still use Arkime, but nginx-proxy returns 403 Forbidden for `/cont3xt/` and `/parliament/`. Assign the new roles to anyone who should keep using these apps.
+
+The embedded Keycloak (`auth.mode: keycloak`) creates realm roles for these names when it starts. With `keycloak_remote`, create them in your realm yourself. After changing the role values, restart Keycloak, nginx-proxy, Arkime, Cont3xt and Parliament, since they read the names only at startup. These roles need nginx-proxy and Arkime images built with support for them. Older images ignore the new values and keep the previous behavior, where any Arkime role opens both apps (Keycloak still creates the realm roles).
 
 Each one waits until the main Arkime container has initialized the users index. nginx-proxy exposes `/cont3xt/` and `/parliament/` only if the matching Service exists when it starts. The chart therefore creates each Service only while its app is enabled, and restarts nginx-proxy when you turn either app on or off. If a disabled app's route is still there afterward (it returns a 502 error), restart nginx-proxy again: `kubectl -n $MALCOLM_NAMESPACE rollout restart deployment/nginx-proxy-deployment`.
 
