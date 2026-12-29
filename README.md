@@ -277,7 +277,13 @@ arkime_env:
 
 ### <a name="ArkimeIncludes"></a>Arkime config.ini Includes
 
-For more than a few settings, or for whole `config.ini` sections, you can give Arkime extra configuration files with `arkime_env.includes`. Arkime loads them on top of the `config.ini` Malcolm generates through its [`includes`](https://arkime.com/settings#includes) setting, and values in them take precedence. The chart mounts them in every Arkime capture and viewer container, offline and live. Cont3xt and Parliament don't use `config.ini`.
+For more than a few settings, or for whole `config.ini` sections, you can give Arkime extra configuration files with `arkime_env.includes`. Arkime merges them into the `config.ini` Malcolm generates through its [`includes`](https://arkime.com/settings#includes) setting. The chart mounts them in every Arkime capture and viewer container, offline and live. Cont3xt and Parliament don't use `config.ini`.
+
+The merge works key by key, in both capture and viewer:
+
+* **New settings and sections are added.** A setting `config.ini` doesn't have, or a whole section it doesn't have, is simply appended. Keys added to a section Malcolm already has, such as `[custom-fields]`, sit alongside Malcolm's.
+* **A key `config.ini` already has is replaced.** Only that key changes, and the rest of the section stays as Malcolm generated it.
+* **List values are replaced whole.** A setting like `plugins=` takes the included value as is, so to add a plugin, repeat Malcolm's list and add yours.
 
 This needs an Arkime image that supports the `ARKIME_INCLUDES` variable, such as the problematiq [staging builds](#StagingImages) this branch uses by default. The official `ghcr.io/idaholab/malcolm` 26.12.x images ignore it.
 
@@ -290,13 +296,15 @@ arkime_env:
     files:
       custom.ini: |
         [default]
+        # Malcolm's config.ini sets this, so it's replaced
         maxFileSizeG=8
+        # Malcolm's config.ini doesn't set this, so it's added
         parseSMTPHeaderAll=true
 ```
 
 Left as is, `files` holds one placeholder `custom.ini` with an empty `[default]` section.
 
-To use a ConfigMap you create yourself, give its name and list the keys (file names) to include, in order. Later files take precedence:
+To use a ConfigMap you create yourself, give its name and list the keys (file names) to include, in order. If more than one file sets the same key, the last one wins:
 
 ```bash
 kubectl -n $MALCOLM_NAMESPACE create configmap my-arkime-includes --from-file=custom.ini

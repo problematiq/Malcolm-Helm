@@ -1234,9 +1234,12 @@ arkime_env:
   extraVolumes: []
   extraVolumeMounts: []
 
-  # Extra config.ini files that Arkime loads on top of the config.ini Malcolm generates,
-  #   for settings that have no value or env var of their own. Values in these files take
-  #   precedence (https://arkime.com/settings#includes). They're mounted from a ConfigMap
+  # Extra config.ini files that Arkime merges into the config.ini Malcolm generates, for
+  #   settings that have no value or env var of their own
+  #   (https://arkime.com/settings#includes). The merge is key by key: settings and sections
+  #   that config.ini doesn't have are added, and a key it already has is replaced, the
+  #   rest of its section kept. List values such as plugins= are replaced whole, not
+  #   extended. They're mounted from a ConfigMap
   #   into every Arkime capture and viewer container, offline and live (not Cont3xt or
   #   Parliament, which don't use config.ini).
   # NOTE: needs an Arkime image with ARKIME_INCLUDES support (problematiq builds; not the
@@ -1247,7 +1250,8 @@ arkime_env:
     #   "arkime-includes" from `files` below.
     existingConfigMap: ""
     # With existingConfigMap: the keys (file names) of that ConfigMap to include, in
-    #   order; later files take precedence. Arkime won't start if one is missing.
+    #   order; for a key set in more than one, the last file wins. Arkime won't start if
+    #   one is missing.
     keys:
       - custom.ini
     # Without existingConfigMap: the files of the generated ConfigMap (file name ->
@@ -1255,7 +1259,8 @@ arkime_env:
     #   pods restart automatically when these change.
     files:
       custom.ini: |
-        # Settings here override Malcolm's generated config.ini (https://arkime.com/settings).
+        # Added to Malcolm's generated config.ini; keys it already has are replaced
+        #   (https://arkime.com/settings).
         [default]
     # Directory the ConfigMap is mounted at in the Arkime containers.
     mountPath: /opt/arkime/etc/includes
