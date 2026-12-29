@@ -1422,6 +1422,30 @@ parliament:
   extraEnv: []
   extraVolumes: []
   extraVolumeMounts: []
+  # A parliament.ini file mounted from a ConfigMap and merged into the parliament.ini the
+  #   Arkime image generates at startup (https://arkime.com/settings#parliament). The
+  #   generated file holds the port, the OpenSearch users database and its credentials,
+  #   passwordSecret, header authentication and role mappings, so keep secrets out of this
+  #   one. The merge is key by key: settings and sections the generated file doesn't have
+  #   are added, and same-named keys are replaced.
+  config:
+    enabled: true
+    # Name of a ConfigMap you create yourself. Leave empty to have the chart create
+    #   "parliament-config" from `content` below (Parliament restarts when it changes).
+    existingConfigMap: ""
+    # With existingConfigMap: the key (file name) in that ConfigMap. Parliament won't
+    #   start if it's missing.
+    key: parliament.ini
+    # Without existingConfigMap: the file's contents.
+    content: |
+      # Settings here are merged into the parliament.ini Malcolm generates at startup:
+      #   new settings are added, same-named ones replaced. Don't put secrets here.
+      #   See https://arkime.com/settings#parliament
+      [parliament]
+      # Log more detail (0-4)
+      # debug=1
+    # Directory the ConfigMap is mounted at in the Parliament container.
+    mountPath: /opt/arkime/etc/parliament-config
 
 pcap_live:
   enabled: false

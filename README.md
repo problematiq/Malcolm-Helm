@@ -364,6 +364,39 @@ Parliament starts with no clusters. To monitor this Malcolm instance, turn on ed
 
 Clusters are stored in OpenSearch, but Parliament's issues file is in `/opt/arkime/parliamentdata`, which is lost with the pod unless you mount a volume there with `parliament.extraVolumes` and `parliament.extraVolumeMounts`.
 
+#### Parliament configuration file
+
+The Arkime image generates Parliament's `parliament.ini` when the pod starts. That file holds the port, the OpenSearch users database and its credentials, `passwordSecret`, header authentication and role mappings. For your own settings, `parliament.config` adds a second `parliament.ini` from a ConfigMap. The chart mounts it at `/opt/arkime/etc/parliament-config` and points Arkime's [`includes`](https://arkime.com/settings#includes) setting at it, through the `ARKIME_parliament__includes` variable. Parliament merges it in key by key, the same way as the [Arkime config.ini includes](#ArkimeIncludes): settings and sections the generated file doesn't have are added, and same-named keys are replaced. Keep secrets out of it, since it's a ConfigMap.
+
+This is on by default. The chart creates a `parliament-config` ConfigMap with a placeholder `[parliament]` section and restarts Parliament when its content changes. Add your settings to `content`:
+
+```yaml
+parliament:
+  config:
+    content: |
+      [parliament]
+      debug=1
+```
+
+To use a ConfigMap you create yourself, give its name and the key that holds the file. Parliament won't start if that key is missing, and you need to restart it after editing the ConfigMap:
+
+```bash
+kubectl -n $MALCOLM_NAMESPACE create configmap my-parliament-config --from-file=parliament.ini
+```
+
+```yaml
+parliament:
+  config:
+    existingConfigMap: my-parliament-config
+    key: parliament.ini
+```
+
+```bash
+kubectl -n $MALCOLM_NAMESPACE rollout restart deployment/parliament-deployment
+```
+
+Set `parliament.config.enabled: false` to use only the generated file. See [Arkime's settings](https://arkime.com/settings#parliament) for what Parliament accepts.
+
 > **Image requirement:** Cont3xt and Parliament need Arkime and nginx-proxy images that include them, such as the problematiq [staging builds](#StagingImages) this branch uses by default. The official `ghcr.io/idaholab/malcolm` 26.12.x images do **not** include them, and with those images the pods fail to start. If you switch to official images, keep `image.arkime_container_override` (or set `cont3xt.image` and `parliament.image`) and `image.nginx_container_override` pointed at images with this support.
 
 ### <a name="PcapRotation"></a>Live Capture PCAP File Size

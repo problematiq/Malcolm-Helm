@@ -22,6 +22,35 @@
 {{- range $app := $apps }}
 {{- $v := $app.values }}
 {{- if $v.enabled }}
+{{- /*
+  <app>.config: a <app>.ini from a ConfigMap, merged into the one the image generates
+  through Arkime's `includes` setting (ARKIME_<app>__includes), so the generated file
+  keeps the OpenSearch credentials and passwordSecret. Only parliament has these values.
+*/}}
+{{- $cfg := $v.config | default (dict) }}
+{{- $cfgMap := "" }}
+{{- $cfgKey := "" }}
+{{- $cfgDir := "" }}
+{{- if $cfg.enabled }}
+{{- $cfgMap = $cfg.existingConfigMap | default (printf "%s-config" $app.name) }}
+{{- $cfgKey = ternary ($cfg.key | default (printf "%s.ini" $app.name)) (printf "%s.ini" $app.name) (not (empty $cfg.existingConfigMap)) }}
+{{- $cfgDir = trimSuffix "/" ($cfg.mountPath | default (printf "/opt/arkime/etc/%s-config" $app.name)) }}
+{{- end }}
+{{- $env := list }}
+{{- if $cfgMap }}
+{{- $env = append $env (dict "name" (printf "ARKIME_%s__includes" $app.name) "value" (printf "%s/%s" $cfgDir $cfgKey)) }}
+{{- end }}
+{{- $env = concat $env ($v.extraEnv | default (list)) }}
+{{- if and $cfgMap (not $cfg.existingConfigMap) }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $cfgMap }}
+data:
+  {{ $cfgKey }}: |
+    {{- $cfg.content | default (printf "[%s]\n" $app.name) | nindent 4 }}
+{{- end }}
 ---
 apiVersion: v1
 kind: Service
@@ -48,6 +77,10 @@ spec:
     metadata:
       labels:
         name: {{ $app.name }}-deployment
+      {{- if and $cfgMap (not $cfg.existingConfigMap) }}
+      annotations:
+        checksum/{{ $app.name }}-config: {{ $cfg.content | sha256sum }}
+      {{- end }}
     spec:
       {{- with $v.nodeSelector }}
       nodeSelector:
@@ -81,7 +114,7 @@ spec:
                 name: arkime-env
             - secretRef:
                 name: arkime-secret-env
-          {{- with $v.extraEnv }}
+          {{- with $env }}
           env:
             {{- toYaml . | nindent 12 }}
           {{- end }}
@@ -100,6 +133,11 @@ spec:
               mountPath: /usr/local/share/ca-certificates/elastic_ca.crt
               subPath: elastic_ca.crt
             {{- end }}
+            {{- if $cfgMap }}
+            - name: {{ $app.name }}-config-volume
+              mountPath: {{ $cfgDir }}
+              readOnly: true
+            {{- end }}
             {{- with $v.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -115,6 +153,11 @@ spec:
         - name: elastic-cert
           secret:
             secretName: {{ $.Values.external_elasticsearch.elastic_cert_name }}
+        {{- end }}
+        {{- if $cfgMap }}
+        - name: {{ $app.name }}-config-volume
+          configMap:
+            name: {{ $cfgMap }}
         {{- end }}
         {{- with $v.extraVolumes }}
         {{- toYaml . | nindent 8 }}
