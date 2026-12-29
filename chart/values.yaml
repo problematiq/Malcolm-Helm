@@ -1407,6 +1407,31 @@ cont3xt:
   extraEnv: []
   extraVolumes: []
   extraVolumeMounts: []
+  # A cont3xt.ini file mounted from a ConfigMap and merged into the cont3xt.ini the Arkime
+  #   image generates at startup (https://arkime.com/settings#cont3xt). The generated file
+  #   holds the port, the OpenSearch database and its credentials, passwordSecret, header
+  #   authentication, webBasePath and role mappings, so keep secrets out of this one. The
+  #   merge is key by key: settings and sections the generated file doesn't have are added,
+  #   and same-named keys are replaced. Integration API keys are secrets: set those per user
+  #   in the Cont3xt UI instead.
+  config:
+    enabled: true
+    # Name of a ConfigMap you create yourself. Leave empty to have the chart create
+    #   "cont3xt-config" from `content` below (Cont3xt restarts when it changes).
+    existingConfigMap: ""
+    # With existingConfigMap: the key (file name) in that ConfigMap. Cont3xt won't start
+    #   if it's missing.
+    key: cont3xt.ini
+    # Without existingConfigMap: the file's contents.
+    content: |
+      # Settings here are merged into the cont3xt.ini Malcolm generates at startup:
+      #   new settings are added, same-named ones replaced. Don't put secrets here.
+      #   See https://arkime.com/settings#cont3xt
+      [cont3xt]
+      # Log more detail (0-4)
+      # debug=1
+    # Directory the ConfigMap is mounted at in the Cont3xt container.
+    mountPath: /opt/arkime/etc/cont3xt-config
 
 parliament:
   enabled: false

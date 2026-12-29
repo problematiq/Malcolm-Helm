@@ -364,13 +364,20 @@ Parliament starts with no clusters. To monitor this Malcolm instance, turn on ed
 
 Clusters are stored in OpenSearch, but Parliament's issues file is in `/opt/arkime/parliamentdata`, which is lost with the pod unless you mount a volume there with `parliament.extraVolumes` and `parliament.extraVolumeMounts`.
 
-#### Parliament configuration file
+#### Cont3xt and Parliament configuration files
 
-The Arkime image generates Parliament's `parliament.ini` when the pod starts. That file holds the port, the OpenSearch users database and its credentials, `passwordSecret`, header authentication and role mappings. For your own settings, `parliament.config` adds a second `parliament.ini` from a ConfigMap. The chart mounts it at `/opt/arkime/etc/parliament-config` and points Arkime's [`includes`](https://arkime.com/settings#includes) setting at it, through the `ARKIME_parliament__includes` variable. Parliament merges it in key by key, the same way as the [Arkime config.ini includes](#ArkimeIncludes): settings and sections the generated file doesn't have are added, and same-named keys are replaced. Keep secrets out of it, since it's a ConfigMap.
+Cont3xt and Parliament don't read Arkime's `config.ini`. When the pod starts, the Arkime image generates each app's own file, `/opt/arkime/etc/cont3xt.ini` or `/opt/arkime/etc/parliament.ini`. It holds the port, the OpenSearch database and its credentials, `passwordSecret`, header authentication and role mappings, plus `webBasePath` for Cont3xt and the issues file location for Parliament.
 
-This is on by default. The chart creates a `parliament-config` ConfigMap with a placeholder `[parliament]` section and restarts Parliament when its content changes. Add your settings to `content`:
+For your own settings, `cont3xt.config` and `parliament.config` each add a second file from a ConfigMap. The chart mounts it at `/opt/arkime/etc/<app>-config` and points Arkime's [`includes`](https://arkime.com/settings#includes) setting at it, through the `ARKIME_cont3xt__includes` or `ARKIME_parliament__includes` variable. The app merges it in key by key, the same way as the [Arkime config.ini includes](#ArkimeIncludes): settings and sections the generated file doesn't have are added, and same-named keys are replaced. Keep secrets, such as Cont3xt integration API keys, out of it, since it's a ConfigMap.
+
+This is on by default for each app you enable. The chart creates a `cont3xt-config` or `parliament-config` ConfigMap with a placeholder `[cont3xt]` or `[parliament]` section, and restarts the app when its content changes. Add your settings to `content`:
 
 ```yaml
+cont3xt:
+  config:
+    content: |
+      [cont3xt]
+      debug=1
 parliament:
   config:
     content: |
@@ -378,7 +385,7 @@ parliament:
       debug=1
 ```
 
-To use a ConfigMap you create yourself, give its name and the key that holds the file. Parliament won't start if that key is missing, and you need to restart it after editing the ConfigMap:
+To use a ConfigMap you create yourself, give its name and the key that holds the file. The app won't start if that key is missing, and you need to restart it after editing the ConfigMap. For Parliament:
 
 ```bash
 kubectl -n $MALCOLM_NAMESPACE create configmap my-parliament-config --from-file=parliament.ini
@@ -395,7 +402,9 @@ parliament:
 kubectl -n $MALCOLM_NAMESPACE rollout restart deployment/parliament-deployment
 ```
 
-Set `parliament.config.enabled: false` to use only the generated file. See [Arkime's settings](https://arkime.com/settings#parliament) for what Parliament accepts.
+Cont3xt works the same way, with `cont3xt.config`, a `cont3xt.ini` key and `deployment/cont3xt-deployment`.
+
+Set `cont3xt.config.enabled: false` or `parliament.config.enabled: false` to use only the generated file. See Arkime's [Cont3xt](https://arkime.com/settings#cont3xt) and [Parliament](https://arkime.com/settings#parliament) settings for what each app accepts.
 
 > **Image requirement:** Cont3xt and Parliament need Arkime and nginx-proxy images that include them, such as the problematiq [staging builds](#StagingImages) this branch uses by default. The official `ghcr.io/idaholab/malcolm` 26.12.x images do **not** include them, and with those images the pods fail to start. If you switch to official images, keep `image.arkime_container_override` (or set `cont3xt.image` and `parliament.image`) and `image.nginx_container_override` pointed at images with this support.
 

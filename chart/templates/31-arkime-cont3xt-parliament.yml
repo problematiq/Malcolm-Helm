@@ -25,7 +25,7 @@
 {{- /*
   <app>.config: a <app>.ini from a ConfigMap, merged into the one the image generates
   through Arkime's `includes` setting (ARKIME_<app>__includes), so the generated file
-  keeps the OpenSearch credentials and passwordSecret. Only parliament has these values.
+  keeps the OpenSearch credentials and passwordSecret.
 */}}
 {{- $cfg := $v.config | default (dict) }}
 {{- $cfgMap := "" }}
