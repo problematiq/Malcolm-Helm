@@ -962,7 +962,7 @@ filescan_env:
   #   this should be "false" to avoid duplicate processing.
   clamd_scan_archive: "false"
   # Zeek-extracted files are written to the zeek-claim PVC, and the filescan container
-  #   deletes the oldest of them every extracted_file_prune_interval_seconds once either
+  #   deletes the oldest of them every extracted_file_prune_interval_seconds once any
   #   threshold below is reached, until usage is back under it.
   #   extracted_file_prune_threshold_max_size: total size of the extracted files.
   #     "auto" (the default) is half of the zeek-claim size (storage.<env>.zeek_claim.size),
@@ -971,9 +971,13 @@ filescan_env:
   #   extracted_file_prune_threshold_total_disk_usage_percent: usage of the whole volume,
   #     as reported by df. 0 disables it. Some ReadWriteMany storage (e.g. NFS) reports
   #     the whole server's disk rather than the PVC, so check `df` before relying on it.
+  #   extracted_file_prune_threshold_max_files: the most extracted files to keep. 0 (the
+  #     default) means no limit. Many small files slow the Zeek pods' startup, which walks
+  #     every file on zeek-claim to check ownership, long before they fill the volume.
   development:
     extracted_file_prune_threshold_max_size: auto
     extracted_file_prune_threshold_total_disk_usage_percent: 0
+    extracted_file_prune_threshold_max_files: 0
     # Interval (seconds) to check whether to prune ./zeek-logs/extract_files/
     extracted_file_prune_interval_seconds: 300
     # The number of strelka backend processes to run
@@ -988,6 +992,7 @@ filescan_env:
   production:
     extracted_file_prune_threshold_max_size: auto
     extracted_file_prune_threshold_total_disk_usage_percent: 0
+    extracted_file_prune_threshold_max_files: 0
     extracted_file_prune_interval_seconds: 300
     backend_procs: 4
     clamd_max_threads: "8"
@@ -1578,6 +1583,14 @@ filebeat:
   # Age (in minutes) at which compressed archives of already-processed log files
   # will be pruned from the filesystem
   zip_cleanup_minutes: "90"
+  # The most Zeek log files and archives (zeek-logs processed/ and live/logs/) and Suricata log
+  #   files to keep, regardless of the ages above. 0 (the default) means no limit. Once there
+  #   are more, the cleanup (every minute) deletes the oldest files filebeat is done with until
+  #   it's back at the limit. It never deletes files filebeat is still reading or files under
+  #   5 minutes old. Large file counts slow the Zeek and Suricata pods' startup, which walks
+  #   every file on their volumes to check ownership.
+  log_cleanup_max_zeek_files: 0
+  log_cleanup_max_suricata_files: 0
   # Verbosity flag for log/zip file cleanup process (e.g., -v, -vv, -vvv, etc.)
   filebeat_cleanup_verbosity: ""
 

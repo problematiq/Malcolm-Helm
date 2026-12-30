@@ -7,6 +7,8 @@ data:
   FILESCAN_PRUNE_THRESHOLD_MAX_SIZE: "{{ include "malcolm.filescan.pruneMaxSize" $ }}"
   # ... or when the *total* disk usage exceeds this percentage
   FILESCAN_PRUNE_THRESHOLD_TOTAL_DISK_USAGE_PERCENT: "{{ .extracted_file_prune_threshold_total_disk_usage_percent }}"
+  # ... or when it holds more than this many files (0 = no limit)
+  FILESCAN_PRUNE_THRESHOLD_MAX_FILES: "{{ .extracted_file_prune_threshold_max_files | default 0 | int }}"
   # Interval in seconds for checking whether to prune ./zeek-logs/extract_files/
   FILESCAN_PRUNE_INTERVAL_SECONDS: "{{ .extracted_file_prune_interval_seconds }}"
     {{- end }}
@@ -16,6 +18,8 @@ data:
   FILESCAN_PRUNE_THRESHOLD_MAX_SIZE: "{{ include "malcolm.filescan.pruneMaxSize" $ }}"
   # ... or when the *total* disk usage exceeds this percentage
   FILESCAN_PRUNE_THRESHOLD_TOTAL_DISK_USAGE_PERCENT: "{{ .extracted_file_prune_threshold_total_disk_usage_percent }}"
+  # ... or when it holds more than this many files (0 = no limit)
+  FILESCAN_PRUNE_THRESHOLD_MAX_FILES: "{{ .extracted_file_prune_threshold_max_files | default 0 | int }}"
   # Interval in seconds for checking whether to prune ./zeek-logs/extract_files/
   FILESCAN_PRUNE_INTERVAL_SECONDS: "{{ .extracted_file_prune_interval_seconds }}"
     {{- end }}

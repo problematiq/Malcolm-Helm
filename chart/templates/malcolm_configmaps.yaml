@@ -68,6 +68,8 @@ data:
   FILEBEAT_SCAN_FREQUENCY: {{ .Values.filebeat.filebeat_scan_frequency }}
   ZIP_CLEANUP_MINUTES: "{{ .Values.filebeat.zip_cleanup_minutes }}"
   LOG_CLEANUP_MINUTES: "{{ .Values.filebeat.log_cleanup_minutes }}"
+  LOG_CLEANUP_MAX_ZEEK_FILES: "{{ .Values.filebeat.log_cleanup_max_zeek_files | default 0 | int }}"
+  LOG_CLEANUP_MAX_SURICATA_FILES: "{{ .Values.filebeat.log_cleanup_max_suricata_files | default 0 | int }}"
   FILEBEAT_CLEANUP_VERBOSITY: "{{ .Values.filebeat.filebeat_cleanup_verbosity }}"
   FILEBEAT_TCP_LISTEN: "{{ .Values.filebeat.filebeat_tcp_listen }}"
   FILEBEAT_TCP_LOG_FORMAT: "{{ .Values.filebeat.filebeat_tcp_log_format }}"

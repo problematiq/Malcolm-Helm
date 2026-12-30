@@ -449,7 +449,7 @@ kubectl -n $MALCOLM_NAMESPACE rollout restart daemonset/pcap-capture-deployment
 
 ### <a name="ExtractedFilePruning"></a>Zeek Extracted File Pruning
 
-Zeek writes the files it extracts from traffic to the `zeek-claim` PVC. Every `extracted_file_prune_interval_seconds` (300 by default), the `filescan` pod deletes the oldest of them once either trigger is reached, until usage is back under it. It skips anything under a `spool` directory, which is where live Zeek writes files it's still working on. The settings are under `filescan_env.development` and `filescan_env.production`:
+Zeek writes the files it extracts from traffic to the `zeek-claim` PVC. Every `extracted_file_prune_interval_seconds` (300 by default), the `filescan` pod deletes the oldest of them once any trigger is reached, until usage is back under it. It skips anything under a `spool` directory, which is where live Zeek writes files it's still working on. The settings are under `filescan_env.development` and `filescan_env.production`:
 
 ```yaml
 filescan_env:
@@ -471,6 +471,37 @@ After changing these settings, restart `filescan` to apply them:
 
 ```bash
 kubectl -n $MALCOLM_NAMESPACE rollout restart deployment/filescan-deployment
+```
+
+### <a name="FileCountLimits"></a>File Count Limits
+
+When a Zeek or Suricata pod starts, it checks the ownership of every file on its volume. On network storage, hundreds of thousands of small files can make that take many minutes, long before they fill the volume. Three settings cap the number of files. All are `0` (no limit) by default:
+
+```yaml
+filebeat:
+  # Zeek log files and archives in zeek-logs processed/ and live/logs/
+  log_cleanup_max_zeek_files: 50000
+  # Suricata log files
+  log_cleanup_max_suricata_files: 20000
+filescan_env:
+  production:
+    # Zeek-extracted files
+    extracted_file_prune_threshold_max_files: 100000
+```
+
+* **Zeek and Suricata logs:** filebeat's cleanup runs every minute. It first deletes logs older than `log_cleanup_minutes` and archives older than `zip_cleanup_minutes`, as before. If more files remain than the limit, it then deletes the oldest until it's back at the limit. It never deletes a file filebeat is still reading, or one modified in the last 5 minutes. Set the limit well above the number of files you normally have, since logs deleted this way are only safe once they've been indexed.
+* **Extracted files:** the `filescan` pod checks this limit with the size and percent triggers above, every `extracted_file_prune_interval_seconds`. Files under a `spool` directory aren't counted or deleted.
+
+The log limits apply separately in the offline filebeat pod and in each live capture node's filebeat pod. These settings need Malcolm filebeat and filescan images that support them, and older images ignore them. After changing them, restart filebeat and filescan:
+
+```bash
+kubectl -n $MALCOLM_NAMESPACE rollout restart deployment/filebeat-offline-deployment deployment/filescan-deployment
+```
+
+With live capture enabled, also restart the live filebeat pods:
+
+```bash
+kubectl -n $MALCOLM_NAMESPACE rollout restart daemonset/filebeat-daemonset
 ```
 
 ## <a name="VagrantDemo"></a>Demonstration Using Vagrant
